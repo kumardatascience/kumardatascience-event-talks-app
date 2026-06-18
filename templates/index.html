@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Release Notes Radar</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📡</text></svg>">
+    
+    <!-- Google Fonts: Inter & Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Background Glow Blobs for Glassmorphism depth -->
+    <div class="glow-bg">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-database animate-pulse"></i>
+                </div>
+                <div>
+                    <h1>BigQuery Release Notes</h1>
+                    <p class="subtitle">Stay updated with the latest BigQuery changes, features, and fixes.</p>
+                </div>
+            </div>
+            
+            <div class="header-actions">
+                <span id="last-updated-time" class="last-updated">Updating...</span>
+                <button id="refresh-btn" class="btn btn-primary" title="Refresh Release Notes">
+                    <i id="refresh-icon" class="fa-solid fa-rotate-right"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Search & Filters Bar -->
+        <section class="controls-panel">
+            <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                <input type="text" id="search-input" placeholder="Search updates (e.g. embeddings, external tables)..." autocomplete="off">
+                <button id="clear-search" class="clear-btn" style="display: none;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div class="filter-tabs" id="type-filters">
+                <button class="filter-tab active" data-type="all">All Updates</button>
+                <button class="filter-tab" data-type="feature"><span class="dot dot-feature"></span>Features</button>
+                <button class="filter-tab" data-type="announcement"><span class="dot dot-announcement"></span>Announcements</button>
+                <button class="filter-tab" data-type="deprecated"><span class="dot dot-deprecated"></span>Deprecated</button>
+                <button class="filter-tab" data-type="other"><span class="dot dot-other"></span>Others</button>
+            </div>
+        </section>
+
+        <!-- Main Feed Layout -->
+        <main class="feed-layout">
+            <!-- Feed Content -->
+            <div class="feed-content-wrapper">
+                <!-- Skeleton Loader -->
+                <div id="skeleton-loader" class="skeleton-container">
+                    <div class="skeleton-card">
+                        <div class="skeleton-title"></div>
+                        <div class="skeleton-text"></div>
+                        <div class="skeleton-text short"></div>
+                    </div>
+                    <div class="skeleton-card">
+                        <div class="skeleton-title"></div>
+                        <div class="skeleton-text"></div>
+                        <div class="skeleton-text"></div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="empty-state" class="empty-state" style="display: none;">
+                    <i class="fa-solid fa-face-frown-open empty-icon"></i>
+                    <h3>No updates found</h3>
+                    <p>Try adjusting your search keywords or filters.</p>
+                </div>
+
+                <!-- Error State -->
+                <div id="error-state" class="error-state" style="display: none;">
+                    <i class="fa-solid fa-circle-exclamation error-icon"></i>
+                    <h3>Failed to fetch release notes</h3>
+                    <p id="error-msg">Unknown error occurred.</p>
+                    <button id="retry-btn" class="btn btn-secondary mt-3">Try Again</button>
+                </div>
+
+                <!-- Actual Feed List -->
+                <div id="releases-feed" class="releases-feed"></div>
+            </div>
+
+            <!-- Tweet Composer Drawer / Sidebar -->
+            <aside id="tweet-drawer" class="tweet-drawer">
+                <div class="drawer-header">
+                    <h3><i class="fa-brands fa-x-twitter"></i> Tweet Composer</h3>
+                    <button id="close-drawer" class="close-drawer-btn" title="Deselect update">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="drawer-body">
+                    <p class="drawer-instruction">Customize the pre-formatted text before sharing it on X / Twitter.</p>
+                    
+                    <div class="selected-note-preview">
+                        <div class="preview-meta">
+                            <span id="preview-date" class="preview-date">June 17, 2026</span>
+                            <span id="preview-badge" class="badge">Feature</span>
+                        </div>
+                        <p id="preview-text" class="preview-text">Selected update content preview will appear here...</p>
+                    </div>
+
+                    <div class="tweet-textarea-wrapper">
+                        <textarea id="tweet-textarea" rows="7" placeholder="Write your tweet..."></textarea>
+                        <div class="textarea-footer">
+                            <span id="char-counter" class="char-counter">0 / 280</span>
+                        </div>
+                    </div>
+
+                    <!-- Customize Formatting Options -->
+                    <div class="formatting-options">
+                        <label class="toggle-option">
+                            <input type="checkbox" id="opt-include-link" checked>
+                            <span class="slider"></span>
+                            <span class="option-label">Include official link</span>
+                        </label>
+                        <label class="toggle-option">
+                            <input type="checkbox" id="opt-include-hashtags" checked>
+                            <span class="slider"></span>
+                            <span class="option-label">Include #BigQuery #GCP hashtags</span>
+                        </label>
+                    </div>
+
+                    <button id="tweet-btn" class="btn btn-tweet">
+                        <i class="fa-brands fa-x-twitter"></i> Tweet Now
+                    </button>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Floating Banner for selection instructions -->
+    <div id="selection-banner" class="selection-banner">
+        <div class="banner-content">
+            <i class="fa-solid fa-lightbulb"></i>
+            <span>Select any specific update card to customize and Tweet about it!</span>
+        </div>
+    </div>
+
+    <!-- Custom JS -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
