@@ -20,6 +20,9 @@ const emptyState = document.getElementById('empty-state');
 const errorState = document.getElementById('error-state');
 const errorMsg = document.getElementById('error-msg');
 const retryBtn = document.getElementById('retry-btn');
+const themeToggle = document.getElementById('theme-toggle');
+const themeIcon = document.getElementById('theme-icon');
+const exportCsvBtn = document.getElementById('export-csv-btn');
 
 // Tweet Drawer Elements
 const feedLayout = document.querySelector('.feed-layout');
@@ -39,6 +42,7 @@ const selectionBanner = document.getElementById('selection-banner');
 // Initialization & Event Listeners
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
     fetchReleases();
     setupEventListeners();
     
@@ -54,6 +58,12 @@ function setupEventListeners() {
     // Refresh buttons
     refreshBtn.addEventListener('click', () => fetchReleases(true));
     retryBtn.addEventListener('click', () => fetchReleases(true));
+
+    // Theme Toggle
+    themeToggle.addEventListener('click', toggleTheme);
+
+    // Export CSV
+    exportCsvBtn.addEventListener('click', exportToCSV);
 
     // Search input
     searchInput.addEventListener('input', (e) => {
@@ -95,12 +105,42 @@ function setupEventListeners() {
 
     // Tweet Trigger
     tweetBtn.addEventListener('click', handleTweetSubmit);
+
+    // Delegated clipboard Copy handler for cards
+    releasesFeed.addEventListener('click', handleCardCopy);
 }
 
 // Helper: safe string stripping
 String.prototype.strip = function() {
     return this.replace(/^\s+|\s+$/g, '');
 };
+
+// ==========================================================================
+// Theme (Light/Dark) Controller
+// ==========================================================================
+function initTheme() {
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    updateThemeIcon(savedTheme);
+}
+
+function toggleTheme() {
+    const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', newTheme);
+    localStorage.setItem('theme', newTheme);
+    updateThemeIcon(newTheme);
+}
+
+function updateThemeIcon(theme) {
+    if (theme === 'light') {
+        themeIcon.className = 'fa-solid fa-sun';
+        themeToggle.title = 'Switch to Dark Theme';
+    } else {
+        themeIcon.className = 'fa-solid fa-moon';
+        themeToggle.title = 'Switch to Light Theme';
+    }
+}
 
 // ==========================================================================
 // Fetching Data from Flask API
@@ -259,9 +299,18 @@ function createDayGroupElement(release, items) {
         itemDiv.innerHTML = `
             <div class="card-top">
                 <span class="badge badge-${typeClean}">${item.type}</span>
-                <span class="tweet-action-indicator" title="Select to Tweet">
-                    <i class="fa-brands fa-x-twitter"></i>
-                </span>
+                <div class="card-actions">
+                    <button class="card-action-btn copy-card-btn" title="Copy text to clipboard" 
+                        data-text="${encodeURIComponent(item.text)}" 
+                        data-date="${encodeURIComponent(release.title)}" 
+                        data-type="${encodeURIComponent(item.type)}" 
+                        data-link="${encodeURIComponent(release.link)}">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button class="card-action-btn tweet-select-btn" title="Select to Tweet">
+                        <i class="fa-brands fa-x-twitter"></i>
+                    </button>
+                </div>
             </div>
             <div class="card-content">
                 ${item.html}
@@ -272,6 +321,9 @@ function createDayGroupElement(release, items) {
         itemDiv.addEventListener('click', (e) => {
             // Ignore if clicked on links inside the card (so links remain clickable)
             if (e.target.tagName === 'A') return;
+            
+            // Ignore if clicked on copy button or its nested icon
+            if (e.target.closest('.copy-card-btn')) return;
             
             selectUpdate(itemId, release.title, release.link, item);
         });
@@ -417,6 +469,119 @@ function updateCharCount() {
     } else {
         tweetBtn.disabled = false;
     }
+}
+
+// ==========================================================================
+// Copy to Clipboard Utility
+// ==========================================================================
+function handleCardCopy(e) {
+    const copyBtn = e.target.closest('.copy-card-btn');
+    if (!copyBtn) return;
+    
+    // Stop event propagation so card selection doesn't trigger
+    e.stopPropagation();
+    
+    const text = decodeURIComponent(copyBtn.dataset.text);
+    const date = decodeURIComponent(copyBtn.dataset.date);
+    const type = decodeURIComponent(copyBtn.dataset.type);
+    const link = decodeURIComponent(copyBtn.dataset.link);
+    
+    const formattedCopyText = `📢 BigQuery ${type} (${date}):\n"${text}"\n\nLink: ${link}`;
+    
+    navigator.clipboard.writeText(formattedCopyText).then(() => {
+        // Visual feedback
+        const icon = copyBtn.querySelector('i');
+        copyBtn.classList.add('copied');
+        icon.className = 'fa-solid fa-check';
+        
+        setTimeout(() => {
+            copyBtn.classList.remove('copied');
+            icon.className = 'fa-regular fa-copy';
+        }, 2000);
+    }).catch(err => {
+        console.error('Failed to copy text: ', err);
+    });
+}
+
+// ==========================================================================
+// Export to CSV Utility
+// ==========================================================================
+function exportToCSV() {
+    const dataToExport = [];
+    
+    appState.releases.forEach(release => {
+        release.items.forEach(item => {
+            // Apply current search terms
+            const matchesSearch = 
+                release.title.toLowerCase().includes(appState.searchTerm) ||
+                item.type.toLowerCase().includes(appState.searchTerm) ||
+                item.text.toLowerCase().includes(appState.searchTerm);
+                
+            if (!matchesSearch) return;
+            
+            // Apply category filter
+            const itemTypeClean = cleanType(item.type);
+            let matchesFilter = false;
+            
+            if (appState.activeFilter === 'all') {
+                matchesFilter = true;
+            } else if (appState.activeFilter === 'other') {
+                matchesFilter = !['feature', 'announcement', 'deprecated'].includes(itemTypeClean);
+            } else {
+                matchesFilter = (itemTypeClean === appState.activeFilter);
+            }
+            
+            if (matchesFilter) {
+                dataToExport.push({
+                    date: release.title,
+                    type: item.type,
+                    description: item.text,
+                    link: release.link
+                });
+            }
+        });
+    });
+    
+    if (dataToExport.length === 0) {
+        alert('No data available to export with the current filter.');
+        return;
+    }
+    
+    // Build CSV content
+    const headers = ['Date', 'Type', 'Description', 'Link'];
+    const csvRows = [headers.join(',')];
+    
+    dataToExport.forEach(row => {
+        const values = [
+            escapeCSVValue(row.date),
+            escapeCSVValue(row.type),
+            escapeCSVValue(row.description),
+            escapeCSVValue(row.link)
+        ];
+        csvRows.push(values.join(','));
+    });
+    
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    const dateStr = new Date().toISOString().split('T')[0];
+    link.setAttribute('download', `bigquery_release_notes_${dateStr}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+function escapeCSVValue(val) {
+    if (val === undefined || val === null) return '';
+    let formatted = val.toString().replace(/"/g, '""'); // Escape double quotes
+    if (formatted.includes(',') || formatted.includes('"') || formatted.includes('\n')) {
+        formatted = `"${formatted}"`;
+    }
+    return formatted;
 }
 
 // ==========================================================================
